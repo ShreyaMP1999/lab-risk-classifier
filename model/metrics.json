@@ -1,0 +1,39 @@
+{
+  "logistic_regression": {
+    "roc_auc": 0.9954,
+    "f1": 0.9861,
+    "precision": 0.9861,
+    "recall": 0.9861,
+    "confusion_matrix": [
+      [
+        41,
+        1
+      ],
+      [
+        1,
+        71
+      ]
+    ],
+    "cv_roc_auc_mean": 0.9936,
+    "cv_roc_auc_std": 0.0106
+  },
+  "xgboost": {
+    "roc_auc": 0.9944,
+    "f1": 0.966,
+    "precision": 0.9467,
+    "recall": 0.9861,
+    "confusion_matrix": [
+      [
+        38,
+        4
+      ],
+      [
+        1,
+        71
+      ]
+    ],
+    "cv_roc_auc_mean": 0.9893,
+    "cv_roc_auc_std": 0.0199
+  },
+  "selected_model": "logistic_regression"
+}
