@@ -10,6 +10,7 @@ Then test with:
 
 import json
 import os
+from contextlib import asynccontextmanager
 from typing import List
 
 import joblib
@@ -20,24 +21,31 @@ from pydantic import BaseModel, Field
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.path.join(BASE_DIR, "model")
 
+
+@asynccontextmanager
+async def lifespan(api: FastAPI):
+    model = joblib.load(os.path.join(MODEL_DIR, "model.joblib"))
+    scaler = joblib.load(os.path.join(MODEL_DIR, "scaler.joblib"))
+    with open(os.path.join(MODEL_DIR, "feature_names.json"), encoding="utf-8") as f:
+        feature_names = json.load(f)
+
+    api.state.model = model
+    api.state.scaler = scaler
+    api.state.feature_names = feature_names
+    try:
+        yield
+    finally:
+        del api.state.model
+        del api.state.scaler
+        del api.state.feature_names
+
+
 app = FastAPI(
     title="Diagnostic Risk Classifier API",
     description="Serves predictions from a model trained on the Breast Cancer Wisconsin (Diagnostic) dataset.",
     version="1.0.0",
+    lifespan=lifespan,
 )
-
-_model = None
-_scaler = None
-_feature_names: List[str] = []
-
-
-@app.on_event("startup")
-def load_artifacts():
-    global _model, _scaler, _feature_names
-    _model = joblib.load(os.path.join(MODEL_DIR, "model.joblib"))
-    _scaler = joblib.load(os.path.join(MODEL_DIR, "scaler.joblib"))
-    with open(os.path.join(MODEL_DIR, "feature_names.json")) as f:
-        _feature_names = json.load(f)
 
 
 class PredictionRequest(BaseModel):
@@ -64,23 +72,25 @@ def root():
 @app.get("/features")
 def get_feature_names():
     """Return the exact feature order the model expects."""
-    return {"feature_names": _feature_names, "count": len(_feature_names)}
+    feature_names = app.state.feature_names
+    return {"feature_names": feature_names, "count": len(feature_names)}
 
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(request: PredictionRequest):
-    if len(request.features) != len(_feature_names):
+    feature_names = app.state.feature_names
+    if len(request.features) != len(feature_names):
         raise HTTPException(
             status_code=400,
-            detail=f"Expected {len(_feature_names)} features, got {len(request.features)}. "
+            detail=f"Expected {len(feature_names)} features, got {len(request.features)}. "
             f"Call GET /features for the required order.",
         )
 
     X = np.array(request.features).reshape(1, -1)
-    X_scaled = _scaler.transform(X)
+    X_scaled = app.state.scaler.transform(X)
 
-    proba = _model.predict_proba(X_scaled)[0]
-    pred = int(_model.predict(X_scaled)[0])
+    proba = app.state.model.predict_proba(X_scaled)[0]
+    pred = int(app.state.model.predict(X_scaled)[0])
 
     return PredictionResponse(
         prediction="benign" if pred == 1 else "malignant",
@@ -92,4 +102,4 @@ def predict(request: PredictionRequest):
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy", "model_loaded": _model is not None}
+    return {"status": "healthy", "model_loaded": hasattr(app.state, "model")}
