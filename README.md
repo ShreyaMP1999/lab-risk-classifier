@@ -67,23 +67,33 @@ lab-risk-classifier/
 
 ## Running it locally
 
+Use Python 3.11, which also matches both Docker images. The repository includes
+trained artifacts so you can start the API and dashboard after installing the
+dependencies.
+
 ```bash
-pip install -r requirements.txt
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 
-# 1. Train the model (writes to model/)
-python src/train.py
-
-# 2. Run the API
+# 1. Run the API
 uvicorn app.main:app --reload --port 8000
 
-# 3. In another terminal, test it
-curl -X POST http://localhost:8000/predict \
+# 2. In another terminal, check readiness and send an example request
+curl --fail http://localhost:8000/health
+curl --fail -X POST http://localhost:8000/predict \
   -H "Content-Type: application/json" \
   -d @sample_request.json
 
-# 4. Run the dashboard
+# 3. In an activated environment, run the dashboard
 streamlit run dashboard/streamlit_app.py
 ```
+
+Run the API regression suite from the repository root with
+`python -m unittest discover -s tests -v`.
+
+To regenerate the artifacts in `model/`, run `python src/train.py`. Training
+with XGBoost on macOS requires the OpenMP runtime (`brew install libomp`).
 
 ## Deploying to AWS
 
@@ -106,7 +116,10 @@ docker run -p 8000:8000 risk-classifier-api
 |---|---|---|
 | `/health` | GET | Health check, confirms the model is loaded |
 | `/features` | GET | Returns the 30 feature names in the exact order the model expects |
-| `/predict` | POST | Takes a `features` array (30 floats), returns prediction + probabilities |
+| `/predict` | POST | Takes a `features` array of 30 finite numbers and returns the prediction and probabilities |
+
+Invalid requests return HTTP 422 with the location and reason for each
+validation error.
 
 Example response from `/predict`:
 ```json
