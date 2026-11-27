@@ -15,8 +15,10 @@ from typing import List
 
 import joblib
 import numpy as np
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, FiniteFloat
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.path.join(BASE_DIR, "model")
@@ -49,11 +51,11 @@ app = FastAPI(
 
 
 class PredictionRequest(BaseModel):
-    features: List[float] = Field(
+    features: List[FiniteFloat] = Field(
         ...,
         description="Feature vector in the exact order returned by GET /features",
-        min_items=30,
-        max_items=30,
+        min_length=30,
+        max_length=30,
     )
 
 
@@ -62,6 +64,18 @@ class PredictionResponse(BaseModel):
     prediction_label: int
     probability_benign: float
     probability_malignant: float
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation_error(
+    _request: Request, exc: RequestValidationError
+):
+    # Return locations and messages without echoing measurements or non-finite floats.
+    errors = [
+        {key: error[key] for key in ("loc", "msg", "type")}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.get("/")
