@@ -55,18 +55,16 @@ tab_predict, tab_performance = st.tabs(["Predict", "Model Performance"])
 with tab_predict:
     st.subheader("Enter feature values")
 
-    col_a, col_b = st.columns([1, 3])
-    with col_a:
-        use_sample = st.button("Load random sample from dataset")
-
     if "sample_idx" not in st.session_state:
         st.session_state.sample_idx = 0
-    if use_sample:
-        st.session_state.sample_idx = int(np.random.randint(0, len(X_ref)))
+    if st.button("Load random sample from dataset"):
+        offset = int(np.random.randint(1, len(X_ref)))
+        st.session_state.sample_idx = (st.session_state.sample_idx + offset) % len(X_ref)
 
-    sample_row = X_ref.iloc[st.session_state.sample_idx]
-    true_label = "benign" if y_ref.iloc[st.session_state.sample_idx] == 1 else "malignant"
-    st.caption(f"Loaded sample #{st.session_state.sample_idx} — true label: **{true_label}**")
+    sample_idx = st.session_state.sample_idx
+    sample_row = X_ref.iloc[sample_idx]
+    true_label = "benign" if y_ref.iloc[sample_idx] == 1 else "malignant"
+    st.caption(f"Loaded sample #{sample_idx} — true label: **{true_label}**")
 
     input_values = {}
     cols = st.columns(3)
@@ -76,7 +74,7 @@ with tab_predict:
                 feat,
                 value=float(sample_row[feat]),
                 format="%.4f",
-                key=f"input_{feat}",
+                key=f"input_{sample_idx}_{feat}",
             )
 
     if st.button("Predict", type="primary"):
